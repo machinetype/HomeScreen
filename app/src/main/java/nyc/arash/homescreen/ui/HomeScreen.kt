@@ -70,9 +70,10 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
     var photoId by remember { mutableStateOf(wallpaperStore.loadPhoto()) }
     // Re-listed on resume, so images copied to the TV appear without restarting Home.
     val photos = remember(resumeGeneration, settingsOpen) { wallpaperStore.photos() }
-    val photo by produceState<LoadedPhoto?>(null, photoId, resumeGeneration) {
+    var photo by remember { mutableStateOf<LoadedPhoto?>(null) }
+    LaunchedEffect(photoId, resumeGeneration) {
         val file = photos.firstOrNull { it.id == photoId }?.file
-        value = if (file == null) null else withContext(Dispatchers.IO) { WallpaperStore.decode(file) }
+        photo = if (file == null) null else withContext(Dispatchers.IO) { WallpaperStore.decode(file) }
     }
     var hiddenIds by remember { mutableStateOf(layout.hiddenIds()) }
     // Home tile to focus once the tile that had focus is removed; null when nothing is pending.
