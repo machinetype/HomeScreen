@@ -27,11 +27,84 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
-import coil.compose.rememberAsyncImagePainter
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.graphics.asImageBitmap
 import nyc.arash.homescreen.apps.TvApp
 
 /** Matches the 16:9 banner art Android TV apps ship. */
 internal const val TileAspect = 16f / 9f
+
+/** Corner radius as a share of tile width: 18dp on the six-column grid of a 960dp-wide TV. */
+private const val TileCornerFraction = 18f / 130.67f
+
+internal class TileArt(val image: ImageBitmap)
+
+/**
+ * Each tile, finished and rasterized once per app: edge color or glass, artwork, sheen, rim and
+ * rounded corners in one bitmap. The grid redraws every tile on every scroll frame, so a tile
+ * has to cost the TV's GPU one blit rather than a clip and four blended layers.
+ */
+internal object TileArtCache {
+    private const val WIDTH = 384
+    private const val HEIGHT = 216
+    private val cache = HashMap<String, TileArt>()
+
+    fun get(app: TvApp): TileArt = synchronized(cache) { cache.getOrPut(app.id) { render(app) } }
+
+    /** Forget apps that were uninstalled. */
+    fun retain(ids: Set<String>) = synchronized(cache) { cache.keys.retainAll(ids) }
+
+    private fun render(app: TvApp): TileArt {
+        val drawable = app.banner ?: app.icon
+        val ratio = if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) drawable.intrinsicHeight.toFloat() / drawable.intrinsicWidth else 1f
+        val sourceWidth = if (app.hasBanner) WIDTH else HEIGHT
+        val source = runCatching { drawable.toBitmap(sourceWidth, (sourceWidth * ratio).toInt().coerceIn(1, 1024)) }.getOrNull()
+        val out = ImageBitmap(WIDTH, HEIGHT)
+        val area = Size(WIDTH.toFloat(), HEIGHT.toFloat())
+        val radius = WIDTH * TileCornerFraction
+        val rim = WIDTH / 130.67f
+        val corners = Path().apply { addRoundRect(RoundRect(0f, 0f, area.width, area.height, CornerRadius(radius))) }
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(out), area) {
+            clipPath(corners) {
+                if (app.hasBanner && source != null) {
+                    // Banners with an opaque edge get that color behind them, then fill the tile edge to edge.
+                    val edge = source.getPixel(0, 0)
+                    if (android.graphics.Color.alpha(edge) > 220) drawRect(Color(edge))
+                    val scale = maxOf(area.width / source.width, area.height / source.height)
+                    val w = (source.width * scale).toInt()
+                    val h = (source.height * scale).toInt()
+                    drawImage(source.asImageBitmap(), dstOffset = IntOffset((WIDTH - w) / 2, (HEIGHT - h) / 2), dstSize = IntSize(w, h))
+                } else {
+                    // Icon-only apps sit on glass.
+                    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = .22f), Color.White.copy(alpha = .10f))))
+                    if (source != null) {
+                        val box = area.height * .7f
+                        val scale = minOf(box / source.width, box / source.height)
+                        val w = (source.width * scale).toInt()
+                        val h = (source.height * scale).toInt()
+                        drawImage(source.asImageBitmap(), dstOffset = IntOffset((WIDTH - w) / 2, (HEIGHT - h) / 2), dstSize = IntSize(w, h))
+                    }
+                }
+                drawRect(GlassSheen)
+                drawRoundRect(GlassRim, Offset(rim / 2, rim / 2), Size(area.width - rim, area.height - rim), CornerRadius(radius - rim / 2), style = Stroke(rim))
+            }
+        }
+        return TileArt(out.onGpu())
+    }
+}
 
 /** A single focus target. Focus changes the border, never the tile's size or position. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -47,12 +120,7 @@ fun AppTile(
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(18.dp)
     val interaction = remember { MutableInteractionSource() }
-    val artworkSurface = remember(app.id) {
-        runCatching {
-            val pixel = app.banner?.toBitmap(8, 8)?.getPixel(0, 0)
-            if (pixel != null && android.graphics.Color.alpha(pixel) > 220) Color(pixel) else null
-        }.getOrNull()
-    }
+    val art = remember(app.id) { TileArtCache.get(app) }
     Column(
         modifier
             .navigationSound()
@@ -75,23 +143,12 @@ fun AppTile(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(TileAspect)
-                .shadow(if (focused) 16.dp else 5.dp, shape, ambientColor = Color(0x66000000), spotColor = Color(0x66000000))
-                .clip(shape)
-                // Icon-only apps sit on glass; banners keep their own edge color behind the art.
-                .then(if (artworkSurface != null) Modifier.background(artworkSurface) else Modifier.glass(shape, strength = 1.1f))
-                .alpha(if (dimmed && !focused) 0.4f else 1f),
-            contentAlignment = Alignment.Center,
+                // Only the focused tile casts a shadow: eighteen live shadows cost frames while scrolling.
+                .then(if (focused) Modifier.shadow(16.dp, shape, ambientColor = Color(0x66000000), spotColor = Color(0x66000000)) else Modifier)
+                .then(if (dimmed && !focused) Modifier.alpha(0.4f) else Modifier),
         ) {
-            Image(
-                painter = rememberAsyncImagePainter(app.banner ?: app.icon),
-                contentDescription = null,
-                // TV banners are 16:9 like the tile, so Crop fills it edge to edge.
-                contentScale = if (app.hasBanner) ContentScale.Crop else ContentScale.Fit,
-                modifier = if (app.hasBanner) Modifier.fillMaxSize() else Modifier.fillMaxSize().padding(12.dp),
-            )
-            Box(Modifier.fillMaxSize().background(GlassSheen))
+            Image(bitmap = art.image, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
             if (focused) Box(Modifier.fillMaxSize().border(2.5.dp, Color.White, shape))
-            else Box(Modifier.fillMaxSize().border(1.dp, GlassRim, shape))
         }
         Spacer(Modifier.height(9.dp))
         Text(

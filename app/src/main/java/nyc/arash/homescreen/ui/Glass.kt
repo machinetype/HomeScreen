@@ -3,8 +3,17 @@ package nyc.arash.homescreen.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ColorSpace
+import android.os.Build
+import androidx.compose.ui.graphics.asAndroidBitmap
 import android.os.Environment
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import java.io.File
@@ -180,20 +189,44 @@ internal class WallpaperStore(context: Context) {
             BitmapFactory.decodeFile(file.path, bounds)
             var sample = 1
             while (bounds.outWidth / (sample * 2) >= maxWidth) sample *= 2
-            val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+            val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inMutable = true
+                // Desktop wallpapers are often Display P3; decode to sRGB once instead of converting every frame.
+                if (Build.VERSION.SDK_INT >= 26) inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
+            }) ?: return null
             val corners = Bitmap.createScaledBitmap(bitmap, 2, 2, true)
             val tint = listOf(corners.getPixel(0, 0), corners.getPixel(1, 0), corners.getPixel(1, 1))
                 .map { lerp(Color(it), Color(0xFF0A0C14), .6f) }
-            LoadedPhoto(bitmap.asImageBitmap(), tint)
+            // Shade the pixels once here, so the screen draws one opaque image with nothing over it.
+            val image = bitmap.asImageBitmap()
+            val area = Size(bitmap.width.toFloat(), bitmap.height.toFloat())
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), area) { drawRect(ReadabilityShade) }
+            LoadedPhoto(image.onGpu(), tint)
         }.getOrNull()
     }
 }
 
-/** Same readability shade the drawn wallpapers carry, for photos. */
-internal val PhotoShade = Brush.verticalGradient(listOf(Color(0x40050814), Color(0x26050814), Color(0x8C050814)))
-
-/** Full-screen wallpaper. Paths and brushes are cached per size, so redraws cost one blit. */
+/**
+ * Full-screen wallpaper, painted once into a bitmap. Scrolling redraws the whole screen every
+ * frame, and nine gradient layers per frame is more than a Fire TV GPU can fill; one blit is not.
+ */
 internal fun Modifier.wallpaper(wallpaper: Wallpaper): Modifier = drawWithCache {
+    val image = ImageBitmap(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1))
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), size) { paintWallpaper(wallpaper) }
+    val finished = image.onGpu()
+    onDrawBehind { drawImage(finished) }
+}
+
+/**
+ * Moves finished pixels into GPU memory as an immutable texture, so drawing them each frame
+ * uploads and converts nothing. Older systems keep the ordinary bitmap.
+ */
+internal fun ImageBitmap.onGpu(): ImageBitmap =
+    if (Build.VERSION.SDK_INT < 26) this
+    else runCatching { asAndroidBitmap().copy(Bitmap.Config.HARDWARE, false)?.asImageBitmap() }.getOrNull() ?: this
+
+private fun DrawScope.paintWallpaper(wallpaper: Wallpaper) {
     val w = size.width
     val h = size.height
     val base = Brush.linearGradient(wallpaper.base, Offset(0f, 0f), Offset(w, h))
@@ -211,15 +244,14 @@ internal fun Modifier.wallpaper(wallpaper: Wallpaper): Modifier = drawWithCache 
         val top = minOf(r.y0, r.c1, r.c2, r.y1) * h
         path to Brush.verticalGradient(listOf(r.crest, r.trough), top, top + .42f * h)
     }
-    // Keeps headings and tile labels readable over the brightest waves.
-    val shade = Brush.verticalGradient(listOf(Color(0x40050814), Color(0x26050814), Color(0x8C050814)))
-    onDrawBehind {
-        drawRect(base)
-        glows.forEach { drawRect(it) }
-        ribbons.forEach { (path, brush) -> drawPath(path, brush) }
-        drawRect(shade)
-    }
+    drawRect(base)
+    glows.forEach { drawRect(it) }
+    ribbons.forEach { (path, brush) -> drawPath(path, brush) }
+    drawRect(ReadabilityShade)
 }
+
+/** Keeps headings and tile labels readable over bright art. Baked into every background. */
+private val ReadabilityShade = Brush.verticalGradient(listOf(Color(0x40050814), Color(0x26050814), Color(0x8C050814)))
 
 /** Rim light: bright where light lands on the top-left edge, faint through the middle. */
 internal val GlassRim = Brush.linearGradient(listOf(Color(0x99FFFFFF), Color(0x1FFFFFFF), Color(0x12FFFFFF), Color(0x4DFFFFFF)))

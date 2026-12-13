@@ -70,11 +70,16 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
     var photoId by remember { mutableStateOf(wallpaperStore.loadPhoto()) }
     // Re-listed on resume, so images copied to the TV appear without restarting Home.
     val photos = remember(resumeGeneration, settingsOpen) { wallpaperStore.photos() }
+    val photoFile = photos.firstOrNull { it.id == photoId }?.file
     var photo by remember { mutableStateOf<LoadedPhoto?>(null) }
-    LaunchedEffect(photoId, resumeGeneration) {
-        val file = photos.firstOrNull { it.id == photoId }?.file
-        photo = if (file == null) null else withContext(Dispatchers.IO) { WallpaperStore.decode(file) }
+    var photoFailed by remember { mutableStateOf(false) }
+    // Keyed on the file, not on resume: returning Home must not decode the same image again.
+    LaunchedEffect(photoFile?.path, photoFile?.lastModified()) {
+        photo = photoFile?.let { withContext(Dispatchers.IO) { WallpaperStore.decode(it) } }
+        photoFailed = photoFile != null && photo == null
     }
+    // Exactly one full-screen layer is ever drawn: the photo, or the drawn wallpaper.
+    val drawn = photoFile == null || photoFailed
     var hiddenIds by remember { mutableStateOf(layout.hiddenIds()) }
     // Home tile to focus once the tile that had focus is removed; null when nothing is pending.
     var followFocusId by remember { mutableStateOf<String?>(null) }
@@ -115,6 +120,13 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
         (if (first) Modifier.focusRequester(firstTile) else Modifier)
             .then(if (app.id == followFocusId) Modifier.focusRequester(followFocus) else Modifier)
 
+    // Rasterize tile art off the main thread before the grid asks for it.
+    LaunchedEffect(apps) {
+        withContext(Dispatchers.Default) {
+            TileArtCache.retain(apps.mapTo(HashSet()) { it.id })
+            apps.forEach(TileArtCache::get)
+        }
+    }
     LaunchedEffect(apps.isNotEmpty(), allApps, focusRequest, resumeGeneration) {
         if (apps.isNotEmpty()) {
             gridState.scrollToItem(0)
@@ -141,11 +153,10 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
         else if (apps.isNotEmpty()) focusRequest++
     }
 
-    CompositionLocalProvider(LocalPanelTint provides (photo?.tint ?: wallpaper.panel)) {
-    Box(Modifier.fillMaxSize().wallpaper(wallpaper)) {
-        photo?.let {
+    CompositionLocalProvider(LocalPanelTint provides (photo?.tint?.takeIf { !drawn } ?: wallpaper.panel)) {
+    Box(Modifier.fillMaxSize().then(if (drawn) Modifier.wallpaper(wallpaper) else Modifier.background(Color(0xFF0A0C14)))) {
+        if (!drawn) photo?.let {
             Image(it.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(PhotoShade))
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 44.dp).padding(top = 25.dp, bottom = 12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

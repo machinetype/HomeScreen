@@ -55,5 +55,12 @@ GRADLE=./gradlew
 "$ADB" connect "$TV" >/dev/null
 "$ADB" -s "$TV" get-state >/dev/null || { echo "Cannot reach the TV at $TV. Is it on, with ADB debugging enabled?" >&2; exit 1; }
 "$ADB" -s "$TV" install -r app/build/outputs/apk/release/app-release.apk
+# Lets Home read your own background images in Pictures/HomeScreen without a prompt on the TV.
+"$ADB" -s "$TV" shell pm grant "${PACKAGE:-nyc.arash.homescreen.studio}" android.permission.READ_EXTERNAL_STORAGE
+# Fire OS otherwise runs a fresh install partly interpreted, which makes scrolling stutter.
+# Compiling it ahead of time takes about a minute and roughly halves the time per frame.
+echo "Optimizing for this TV (about a minute)…"
+"$ADB" -s "$TV" shell cmd package compile -m speed -f "${PACKAGE:-nyc.arash.homescreen.studio}" >/dev/null
+"$ADB" -s "$TV" shell am force-stop "${PACKAGE:-nyc.arash.homescreen.studio}"
 "$ADB" -s "$TV" shell input keyevent 3
 echo "Installed $(git describe --always --dirty) on $TV."
