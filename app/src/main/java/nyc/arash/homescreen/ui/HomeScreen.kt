@@ -1,7 +1,10 @@
 package nyc.arash.homescreen.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,6 +67,13 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
     val layout = remember { LauncherLayout(context) }
     val wallpaperStore = remember { WallpaperStore(context) }
     var wallpaper by remember { mutableStateOf(wallpaperStore.load()) }
+    var photoId by remember { mutableStateOf(wallpaperStore.loadPhoto()) }
+    // Re-listed on resume, so images copied to the TV appear without restarting Home.
+    val photos = remember(resumeGeneration, settingsOpen) { wallpaperStore.photos() }
+    val photo by produceState<LoadedPhoto?>(null, photoId, resumeGeneration) {
+        val file = photos.firstOrNull { it.id == photoId }?.file
+        value = if (file == null) null else withContext(Dispatchers.IO) { WallpaperStore.decode(file) }
+    }
     var hiddenIds by remember { mutableStateOf(layout.hiddenIds()) }
     // Home tile to focus once the tile that had focus is removed; null when nothing is pending.
     var followFocusId by remember { mutableStateOf<String?>(null) }
@@ -130,8 +140,12 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
         else if (apps.isNotEmpty()) focusRequest++
     }
 
-    CompositionLocalProvider(LocalWallpaper provides wallpaper) {
+    CompositionLocalProvider(LocalPanelTint provides (photo?.tint ?: wallpaper.panel)) {
     Box(Modifier.fillMaxSize().wallpaper(wallpaper)) {
+        photo?.let {
+            Image(it.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(PhotoShade))
+        }
         Column(Modifier.fillMaxSize().padding(horizontal = 44.dp).padding(top = 25.dp, bottom = 12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -222,7 +236,9 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
             }
         }
         if (forecastOpen) WeatherForecastDialog(weather, onSettings = { forecastOpen = false; settingsOpen = true }, onDismiss = { forecastOpen = false })
-        if (settingsOpen) WeatherSettingsDialog(weather, wallpaper = wallpaper, onWallpaper = { wallpaper = it; wallpaperStore.save(it) }, syncStatus = if (sync.linked) sync.status else "Link another TV", onSync = {
+        if (settingsOpen) WeatherSettingsDialog(weather, wallpaper = wallpaper, photos = photos, photoId = photoId.takeIf { id -> photos.any { it.id == id } },
+            onWallpaper = { wallpaper = it; photoId = null; wallpaperStore.save(it) },
+            onPhoto = { photoId = it.id; wallpaperStore.savePhoto(it.id) }, syncStatus = if (sync.linked) sync.status else "Link another TV", onSync = {
             settingsOpen = false
             syncOpen = true
         }, onDismiss = { settingsOpen = false })

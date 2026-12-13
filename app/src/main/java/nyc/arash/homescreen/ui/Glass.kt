@@ -1,6 +1,13 @@
 package nyc.arash.homescreen.ui
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Environment
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
+import java.io.File
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -132,14 +139,58 @@ internal enum class Wallpaper(
     }
 }
 
-internal val LocalWallpaper = staticCompositionLocalOf { Wallpaper.DUSK }
+/** Dark tint frosted panels take from whatever is behind them. */
+internal val LocalPanelTint = staticCompositionLocalOf { Wallpaper.DUSK.panel }
 
-/** The chosen wallpaper stays on this TV. */
+/** An image the viewer copied to this TV. The app itself ships only drawn wallpapers. */
+internal class PhotoWallpaper(val file: File) {
+    val id: String get() = file.name
+    val label: String get() = file.nameWithoutExtension.replace('-', ' ').replace('_', ' ')
+}
+
+internal class LoadedPhoto(val image: ImageBitmap, val tint: List<Color>)
+
+/**
+ * The chosen wallpaper stays on this TV. Photos are read from Pictures/HomeScreen, the one place a
+ * computer can copy files to over adb; without the storage permission the list is simply empty.
+ */
 internal class WallpaperStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+    @Suppress("DEPRECATION")
+    private val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "HomeScreen")
+
     fun load(): Wallpaper = Wallpaper.named(preferences.getString("wallpaper", null))
-    fun save(wallpaper: Wallpaper) { preferences.edit().putString("wallpaper", wallpaper.name).apply() }
+    fun save(wallpaper: Wallpaper) { preferences.edit().putString("wallpaper", wallpaper.name).remove("photo").apply() }
+
+    /** File name of the chosen photo, or null while a drawn wallpaper is showing. */
+    fun loadPhoto(): String? = preferences.getString("photo", null)
+    fun savePhoto(id: String) { preferences.edit().putString("photo", id).apply() }
+
+    fun photos(): List<PhotoWallpaper> = runCatching { folder.listFiles() }.getOrNull().orEmpty()
+        .filter { it.isFile && it.extension.lowercase(Locale.ROOT) in PHOTO_TYPES }
+        .sortedBy { it.name.lowercase(Locale.ROOT) }
+        .map(::PhotoWallpaper)
+
+    companion object {
+        private val PHOTO_TYPES = setOf("jpg", "jpeg", "png", "webp")
+
+        /** Decode no larger than the screen: desktop wallpapers are often 6K and would not fit in memory. */
+        fun decode(file: File, maxWidth: Int = 1920): LoadedPhoto? = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= maxWidth) sample *= 2
+            val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+            val corners = Bitmap.createScaledBitmap(bitmap, 2, 2, true)
+            val tint = listOf(corners.getPixel(0, 0), corners.getPixel(1, 0), corners.getPixel(1, 1))
+                .map { lerp(Color(it), Color(0xFF0A0C14), .6f) }
+            LoadedPhoto(bitmap.asImageBitmap(), tint)
+        }.getOrNull()
+    }
 }
+
+/** Same readability shade the drawn wallpapers carry, for photos. */
+internal val PhotoShade = Brush.verticalGradient(listOf(Color(0x40050814), Color(0x26050814), Color(0x8C050814)))
 
 /** Full-screen wallpaper. Paths and brushes are cached per size, so redraws cost one blit. */
 internal fun Modifier.wallpaper(wallpaper: Wallpaper): Modifier = drawWithCache {
@@ -182,7 +233,7 @@ internal fun Modifier.glass(shape: Shape, strength: Float = 1f): Modifier = this
 
 /** Frosted sheet for dialogs. Takes its tint from the wallpaper so it reads as glass above it. */
 internal fun Modifier.glassPanel(shape: Shape = RoundedCornerShape(28.dp)): Modifier = composed {
-    val tint = LocalWallpaper.current.panel
+    val tint = LocalPanelTint.current
     this.clip(shape)
         .background(Brush.linearGradient(tint.map { it.copy(alpha = .965f) }))
         .background(Brush.verticalGradient(listOf(Color(0x24FFFFFF), Color(0x0AFFFFFF), Color(0x05FFFFFF))))

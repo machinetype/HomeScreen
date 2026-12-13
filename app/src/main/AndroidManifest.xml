@@ -13,6 +13,8 @@
     <!-- Opens Android's own uninstall confirmation; the launcher never removes apps silently. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Reads the viewer's own background images from Pictures/HomeScreen. Never requested on screen. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <application
         android:label="@string/app_name"

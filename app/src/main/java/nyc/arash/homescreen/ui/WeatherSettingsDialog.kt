@@ -39,7 +39,7 @@ import nyc.arash.homescreen.weather.*
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun WeatherSettingsDialog(weather: WeatherState, wallpaper: Wallpaper, onWallpaper: (Wallpaper) -> Unit, syncStatus: String, onSync: () -> Unit, onDismiss: () -> Unit) {
+internal fun WeatherSettingsDialog(weather: WeatherState, wallpaper: Wallpaper, photos: List<PhotoWallpaper>, photoId: String?, onWallpaper: (Wallpaper) -> Unit, onPhoto: (PhotoWallpaper) -> Unit, syncStatus: String, onSync: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var searching by remember { mutableStateOf(false) }
@@ -168,7 +168,18 @@ internal fun WeatherSettingsDialog(weather: WeatherState, wallpaper: Wallpaper, 
                 Text("BACKGROUND", color = Color(0xFF9CACCA), fontSize = 10.sp, letterSpacing = 1.7.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Wallpaper.entries.forEach { option ->
-                        NavChip((if (wallpaper == option) "✓  " else "") + option.label, selected = wallpaper == option, onClick = { onWallpaper(option) }, modifier = Modifier.weight(1f), compact = true)
+                        val chosen = photoId == null && wallpaper == option
+                        NavChip((if (chosen) "✓  " else "") + option.label, selected = chosen, onClick = { onWallpaper(option) }, modifier = Modifier.weight(1f), compact = true)
+                    }
+                }
+                // Images the viewer copied to this TV; nothing is listed until some exist.
+                photos.chunked(4).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { option ->
+                            val chosen = photoId == option.id
+                            NavChip((if (chosen) "✓  " else "") + option.label, selected = chosen, onClick = { onPhoto(option) }, modifier = Modifier.weight(1f), compact = true)
+                        }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
                 Spacer(Modifier.height(3.dp))
