@@ -43,15 +43,14 @@ internal fun WeatherOutlook(text: String, modifier: Modifier = Modifier, onClick
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(18.dp)
     Row(modifier.navigationSound().onFocusChanged { focused = it.isFocused }.clip(shape)
-        .background(if (focused) Color(0xFF294B65) else Color(0x143FADC5))
-        .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFE2F5FF) else Color(0x235DC4D3), shape)
+        .then(if (focused) Modifier.background(Color(0x59FFFFFF)).border(2.dp, Color.White, shape) else Modifier.glass(shape))
         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(Icons.Outlined.Opacity, null, tint = WeatherAccent, modifier = Modifier.size(21.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("THE OUTLOOK", color = Color(0xFF8EAFBF), fontSize = 8.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Medium)
-            Text(text, color = Color(0xFFE0EFF6), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("THE OUTLOOK", color = Color(0xCCFFFFFF), fontSize = 8.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Medium)
+            Text(text, color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (onClick != null) Icon(Icons.Outlined.ChevronRight, null, tint = WeatherAccent, modifier = Modifier.size(17.dp))
     }
@@ -62,8 +61,7 @@ internal fun SettingsRow(title: String, detail: String, icon: ImageVector, modif
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
     Row(modifier.navigationSound().onFocusChanged { focused = it.isFocused }.clip(shape)
-        .background(if (focused) Color(0xFFF0F7FC) else Color(0x0DFFFFFF))
-        .border(1.dp, if (focused) Color.White else Color(0x0DFFFFFF), shape)
+        .then(if (focused) Modifier.background(Color(0xF2FFFFFF)).border(1.dp, Color.White, shape) else Modifier.glass(shape, strength = .7f))
         .clickable(onClick = onClick).padding(15.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Icon(icon, null, tint = if (focused) Color(0xFF33566A) else WeatherAccent, modifier = Modifier.size(23.dp))

@@ -31,7 +31,8 @@ android {
         targetSdk = 34
         versionCode = 7
         versionName = "0.7.0"
-        buildConfigField("boolean", "AUTO_UPDATE_ENABLED", "true")
+        // Builds signed with your own key cannot take upstream updates: pass -PautoUpdate=false.
+        buildConfigField("boolean", "AUTO_UPDATE_ENABLED", (providers.gradleProperty("autoUpdate").orNull != "false").toString())
         buildConfigField("String", "FAVORITES_SYNC_URL", "\"$favoritesSyncUrl\"")
         buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
     }

@@ -48,8 +48,7 @@ internal fun WeatherForecastDialog(weather: WeatherState, onSettings: () -> Unit
             inputMode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
             first.requestFocus()
         }
-        Column(Modifier.width(800.dp).heightIn(max = 470.dp).clip(RoundedCornerShape(24.dp)).background(WeatherPanelBrush)
-            .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(24.dp))
+        Column(Modifier.width(800.dp).heightIn(max = 470.dp).glassPanel()
             .verticalScroll(rememberScrollState()).padding(26.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -123,7 +122,7 @@ private fun ForecastCard(modifier: Modifier, content: @Composable ColumnScope.()
     var focused by remember { mutableStateOf(false) }
     Column(modifier.navigationSound().onFocusChanged { focused = it.isFocused }
         .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFD5EBFA) else Color(0x16FFFFFF), RoundedCornerShape(16.dp))
-        .focusable().background(if (focused) Color(0xFF263F58) else Color(0x09FFFFFF), RoundedCornerShape(16.dp)).padding(12.dp),
+        .focusable().background(if (focused) Color(0x40FFFFFF) else Color(0x14FFFFFF), RoundedCornerShape(16.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp), content = content)
 }
 

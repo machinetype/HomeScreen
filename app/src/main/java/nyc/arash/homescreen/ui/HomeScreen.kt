@@ -62,6 +62,8 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
     var focusRequest by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val layout = remember { LauncherLayout(context) }
+    val wallpaperStore = remember { WallpaperStore(context) }
+    var wallpaper by remember { mutableStateOf(wallpaperStore.load()) }
     var hiddenIds by remember { mutableStateOf(layout.hiddenIds()) }
     // Home tile to focus once the tile that had focus is removed; null when nothing is pending.
     var followFocusId by remember { mutableStateOf<String?>(null) }
@@ -128,12 +130,8 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
         else if (apps.isNotEmpty()) focusRequest++
     }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF070D19))) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawRect(Brush.radialGradient(listOf(Color(0xFF203D64), Color.Transparent), Offset(size.width * .25f, 0f), size.width * .82f))
-            drawRect(Brush.radialGradient(listOf(Color(0xFF251D43), Color.Transparent), Offset(size.width * .94f, size.height * .85f), size.width * .8f))
-            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99040912))))
-        }
+    CompositionLocalProvider(LocalWallpaper provides wallpaper) {
+    Box(Modifier.fillMaxSize().wallpaper(wallpaper)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 44.dp).padding(top = 25.dp, bottom = 12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -144,26 +142,27 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
                         NavChip(if (updateInstalling) "Installing…" else "Update $updateVersion", onClick = onInstallUpdate, enabled = !updateInstalling)
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Text("$time $period", color = Color(0xFFE9EFFA), fontSize = 16.sp, fontWeight = FontWeight.Light)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    WorldClock(now)
+                    Text("$time $period", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Normal)
                     SettingsButton { settingsOpen = true }
                 }
             }
             Spacer(Modifier.height(26.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault())).uppercase(Locale.getDefault()), color = Color(0xFF9CACCA), fontSize = 10.sp, letterSpacing = 1.7.sp)
+                Text(now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault())).uppercase(Locale.getDefault()), color = Color(0xCCFFFFFF), fontSize = 10.sp, letterSpacing = 1.7.sp)
                 if (!allApps && location != null) SourceLink(weatherCredit, "https://open-meteo.com/")
             }
             Spacer(Modifier.height(5.dp))
             if (!allApps && reading != null && location != null) {
                 Row(Modifier.fillMaxWidth().height(63.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(15.dp)) {
-                    Box(Modifier.size(52.dp).background(Color(0x0CFFFFFF), RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(52.dp).glass(RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
                         WeatherGlyph(reading.code, Modifier.size(33.dp), reading.isDay)
                     }
                     Text(weather.settings.unit.format(reading.celsius), color = Color.White, fontSize = 43.sp, fontWeight = FontWeight.Light, letterSpacing = (-1.8).sp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(location.name, color = Color(0xFFF0F4FA), fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(weatherDescription(reading.code), color = Color(0xFF9EB3CB), fontSize = 12.sp)
+                        Text(location.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(weatherDescription(reading.code), color = Color(0xCCFFFFFF), fontSize = 12.sp)
                     }
                     WeatherOutlook(reading.precipitationSummary(now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()), Modifier.width(330.dp), onClick = { forecastOpen = true })
                 }
@@ -199,7 +198,7 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
                     if (apps.isEmpty()) {
                         items(6) {
                             Column {
-                                Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(18.dp)).background(Color(0x13FFFFFF)))
+                                Box(Modifier.fillMaxWidth().aspectRatio(TileAspect).glass(RoundedCornerShape(18.dp), strength = .6f))
                                 Spacer(Modifier.height(23.dp))
                             }
                         }
@@ -218,12 +217,12 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Your apps. Nothing extra.", color = Color(0xFF7486A3), fontSize = 10.sp)
-                Text("← ↑ ↓ →  Navigate     OK  Open     ☰  Arrange or remove", color = Color(0xFF7486A3), fontSize = 10.sp)
+                Text("Your apps. Nothing extra.", color = Color(0x99FFFFFF), fontSize = 10.sp)
+                Text("← ↑ ↓ →  Navigate     OK  Open     ☰  Arrange or remove", color = Color(0x99FFFFFF), fontSize = 10.sp)
             }
         }
         if (forecastOpen) WeatherForecastDialog(weather, onSettings = { forecastOpen = false; settingsOpen = true }, onDismiss = { forecastOpen = false })
-        if (settingsOpen) WeatherSettingsDialog(weather, syncStatus = if (sync.linked) sync.status else "Link another TV", onSync = {
+        if (settingsOpen) WeatherSettingsDialog(weather, wallpaper = wallpaper, onWallpaper = { wallpaper = it; wallpaperStore.save(it) }, syncStatus = if (sync.linked) sync.status else "Link another TV", onSync = {
             settingsOpen = false
             syncOpen = true
         }, onDismiss = { settingsOpen = false })
@@ -240,32 +239,34 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
             )
         }
     }
+    }
 }
 
 @Composable
 private fun SectionHeading(title: String, hint: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = Color(0xFFE8EDF7), fontSize = 17.sp, fontWeight = FontWeight.Medium)
-        if (hint.isNotEmpty()) Text(hint, color = Color(0xFF899BB9), fontSize = 10.sp)
+        Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        if (hint.isNotEmpty()) Text(hint, color = Color(0xB3FFFFFF), fontSize = 10.sp)
     }
 }
 
 @Composable
 internal fun NavChip(label: String, selected: Boolean = false, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, compact: Boolean = false) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(if (compact) 10.dp else 14.dp)
+    val shape = RoundedCornerShape(if (compact) 10.dp else 50.dp)
     Box(
         modifier
             .navigationSound()
             .onFocusChanged { focused = it.isFocused }
-            .clip(shape)
-            .background(if (focused) Color(0xFFF0F7FC) else if (selected) Color(0x26FFFFFF) else if (compact) Color(0x10FFFFFF) else Color(0x08FFFFFF))
-            .border(1.dp, if (focused) Color.White else Color.Transparent, shape)
+            .then(
+                if (focused) Modifier.clip(shape).background(Color(0xF2FFFFFF)).border(1.dp, Color.White, shape)
+                else Modifier.glass(shape, strength = if (selected) 1.5f else .7f)
+            )
             .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = if (compact) 6.dp else 19.dp, vertical = if (compact) 6.dp else 9.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = if (!enabled) Color(0xFF617089) else if (focused) Color(0xFF111C2F) else Color(0xFFD7E0EF), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = if (!enabled) Color(0xFF617089) else if (focused) Color(0xFF111C2F) else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -274,12 +275,12 @@ private fun SettingsButton(onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Box(
         Modifier.size(34.dp).navigationSound()
-            .onFocusChanged { focused = it.isFocused }.clip(RoundedCornerShape(50))
-            .background(if (focused) Color.White else Color(0x18FFFFFF))
+            .onFocusChanged { focused = it.isFocused }
+            .then(if (focused) Modifier.clip(RoundedCornerShape(50)).background(Color.White) else Modifier.glass(RoundedCornerShape(50)))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Outlined.Settings, "Home Settings", tint = if (focused) Color(0xFF122139) else Color(0xFFD6E1F4), modifier = Modifier.size(17.dp))
+        Icon(Icons.Outlined.Settings, "Home Settings", tint = if (focused) Color(0xFF122139) else Color.White, modifier = Modifier.size(17.dp))
     }
 }
 
@@ -302,8 +303,7 @@ private fun ArrangeDialog(
     LaunchedEffect(app.id) { firstAction.requestFocus() }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.width(370.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF111D32))
-                .border(.5.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp)).padding(26.dp),
+            Modifier.width(370.dp).glassPanel().padding(26.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(app.name, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Medium)

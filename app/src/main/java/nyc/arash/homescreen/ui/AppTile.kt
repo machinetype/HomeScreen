@@ -30,6 +30,9 @@ import androidx.tv.material3.Text
 import coil.compose.rememberAsyncImagePainter
 import nyc.arash.homescreen.apps.TvApp
 
+/** Matches the 16:9 banner art Android TV apps ship. */
+internal const val TileAspect = 16f / 9f
+
 /** A single focus target. Focus changes the border, never the tile's size or position. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -47,8 +50,8 @@ fun AppTile(
     val artworkSurface = remember(app.id) {
         runCatching {
             val pixel = app.banner?.toBitmap(8, 8)?.getPixel(0, 0)
-            if (pixel != null && android.graphics.Color.alpha(pixel) > 220) Color(pixel) else Color(0xFF151D2B)
-        }.getOrDefault(Color(0xFF151D2B))
+            if (pixel != null && android.graphics.Color.alpha(pixel) > 220) Color(pixel) else null
+        }.getOrNull()
     }
     Column(
         modifier
@@ -71,27 +74,29 @@ fun AppTile(
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.5f)
-                .shadow(if (focused) 14.dp else 4.dp, shape, ambientColor = Color(0x554E86D8), spotColor = Color(0x554E86D8))
+                .aspectRatio(TileAspect)
+                .shadow(if (focused) 16.dp else 5.dp, shape, ambientColor = Color(0x66000000), spotColor = Color(0x66000000))
                 .clip(shape)
-                .background(artworkSurface)
-                .border(if (focused) 2.dp else 0.5.dp, if (focused) Color.White else Color(0x24FFFFFF), shape)
+                // Icon-only apps sit on glass; banners keep their own edge color behind the art.
+                .then(if (artworkSurface != null) Modifier.background(artworkSurface) else Modifier.glass(shape, strength = 1.1f))
                 .alpha(if (dimmed && !focused) 0.4f else 1f),
             contentAlignment = Alignment.Center,
         ) {
             Image(
                 painter = rememberAsyncImagePainter(app.banner ?: app.icon),
                 contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = if (app.hasBanner) Modifier.fillMaxSize() else Modifier.fillMaxSize().padding(15.dp),
+                // TV banners are 16:9 like the tile, so Crop fills it edge to edge.
+                contentScale = if (app.hasBanner) ContentScale.Crop else ContentScale.Fit,
+                modifier = if (app.hasBanner) Modifier.fillMaxSize() else Modifier.fillMaxSize().padding(12.dp),
             )
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x10FFFFFF), Color.Transparent, Color(0x19000000)))))
-            if (focused) Box(Modifier.fillMaxSize().border(2.dp, Color.White, shape))
+            Box(Modifier.fillMaxSize().background(GlassSheen))
+            if (focused) Box(Modifier.fillMaxSize().border(2.5.dp, Color.White, shape))
+            else Box(Modifier.fillMaxSize().border(1.dp, GlassRim, shape))
         }
         Spacer(Modifier.height(9.dp))
         Text(
             if (dimmed) "${app.name} · Hidden" else app.name,
-            color = if (focused) Color.White else if (dimmed) Color(0xFF7486A3) else Color(0xFFBDC7D9),
+            color = if (focused) Color.White else if (dimmed) Color(0x99FFFFFF) else Color(0xD9FFFFFF),
             fontSize = 12.sp,
             fontWeight = if (focused) FontWeight.Medium else FontWeight.Normal,
             textAlign = TextAlign.Center,

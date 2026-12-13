@@ -77,8 +77,7 @@ internal fun FavoriteSyncDialog(sync: FavoriteSyncState, onDismiss: () -> Unit) 
     }
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.width(620.dp).heightIn(max = 470.dp).clip(RoundedCornerShape(24.dp))
-                .background(WeatherPanelBrush).border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(24.dp))
+            Modifier.width(620.dp).heightIn(max = 470.dp).glassPanel()
                 .verticalScroll(rememberScrollState()).padding(26.dp)
                 .onPreviewKeyEvent { event ->
                     if (!joining || busy) false else when (event.nativeKeyEvent.keyCode) {

@@ -39,7 +39,7 @@ import nyc.arash.homescreen.weather.*
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun WeatherSettingsDialog(weather: WeatherState, syncStatus: String, onSync: () -> Unit, onDismiss: () -> Unit) {
+internal fun WeatherSettingsDialog(weather: WeatherState, wallpaper: Wallpaper, onWallpaper: (Wallpaper) -> Unit, syncStatus: String, onSync: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var searching by remember { mutableStateOf(false) }
@@ -105,8 +105,7 @@ internal fun WeatherSettingsDialog(weather: WeatherState, syncStatus: String, on
             }
         }
         Column(
-            Modifier.width(620.dp).heightIn(max = 470.dp).clip(RoundedCornerShape(24.dp))
-                .background(WeatherPanelBrush).border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(24.dp))
+            Modifier.width(620.dp).heightIn(max = 470.dp).glassPanel()
                 .verticalScroll(rememberScrollState()).padding(26.dp)
                 .onPreviewKeyEvent { event ->
                     if (!searching || !editing || event.type != KeyEventType.KeyDown) false else when (event.nativeKeyEvent.keyCode) {
@@ -165,6 +164,13 @@ internal fun WeatherSettingsDialog(weather: WeatherState, syncStatus: String, on
                 }
                 Text("Your chosen city and units are remembered on this TV.", color = Color(0xFFA6B6D0), fontSize = 12.sp)
                 SourceLink("Weather by Open-Meteo (CC BY 4.0)", "https://open-meteo.com/")
+                Spacer(Modifier.height(3.dp))
+                Text("BACKGROUND", color = Color(0xFF9CACCA), fontSize = 10.sp, letterSpacing = 1.7.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Wallpaper.entries.forEach { option ->
+                        NavChip((if (wallpaper == option) "✓  " else "") + option.label, selected = wallpaper == option, onClick = { onWallpaper(option) }, modifier = Modifier.weight(1f), compact = true)
+                    }
+                }
                 Spacer(Modifier.height(3.dp))
                 NavChip("Favorites sync · $syncStatus", onClick = onSync, modifier = Modifier.fillMaxWidth())
                 NavChip("Fire TV Settings", onClick = {
